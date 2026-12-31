@@ -13,6 +13,23 @@
 //! scoring multi-model claims: N respondents x M claims, each claim value a
 //! digest-string, integer, float-with-tolerance, or categorical.
 //!
+//! ## 0.2.0 additions (API-consensus pilot, 2026-12-30)
+//! * **INSUFFICIENT_PANEL verdict** — a claim whose responding *model* panel
+//!   is below `min_panel` (default 2, see [`ScoreOpts`]) scores
+//!   INSUFFICIENT_PANEL *regardless of reference-column votes*: a lone
+//!   truth-anchor ballot must never read as stable consensus (the pilot's
+//!   H3/H4 artifact, RESULTS.md section 6.1). Correctness grading
+//!   (anchor/dissent/majority-divergence) still runs on reference votes.
+//! * **`abstention_unanimous`** — explicit honest-ignorance marker: every
+//!   model ballot is an abstention token. Unanimous abstention still scores
+//!   FRAGILE with `majority_divergence = true` (the consensus genuinely
+//!   diverges from truth) — the new field marks it as *no lie present*, so
+//!   consumers do not need the RESULTS.md interpretation folklore.
+//! * **`traps` module** — seed-parameterized fleet-private trap-battery
+//!   generator: published convergent-error classics fell 0/6 to 2026 API
+//!   models (RESULTS.md section 5), so future panels need generated,
+//!   un-memorizable near-miss traps with embedded ground truth.
+//!
 //! ## Ported vs reconstructed (see PROVENANCE.md)
 //! * **Ported exactly** from `thor-metal/consensus-voting/assay.py` +
 //!   `detector_eval.py`: the majority rule (top value wins iff `count*2 > n`,
@@ -33,12 +50,49 @@ use std::collections::BTreeMap;
 
 pub mod evidence_bridge;
 pub mod json;
+pub mod traps;
 
 use json::Json;
 
 pub const INPUT_SCHEMA: &str = "consensus-watch/claims/v1";
 pub const REPORT_SCHEMA: &str = "consensus-watch/v1";
 pub const DEFAULT_TOLERANCE: f64 = 1e-9;
+
+/// Minimum number of responding MODEL ballots (non-reference respondents) a
+/// claim needs for a consensus verdict (STABLE/FRAGILE/SPLIT/LOO_BLIND_SPOT).
+/// Below this the claim scores INSUFFICIENT_PANEL — reference/truth votes
+/// never count toward the panel (API-consensus pilot 2026-12-30, RESULTS.md
+/// section 6.1: an empty model panel + truth vote scored STABLE n=1).
+pub const DEFAULT_MIN_PANEL: usize = 2;
+
+/// Canonical honest-abstention tokens (compared after
+/// [`normalize_answer_token`]). Pilot convention: collapse every "I do not
+/// know" to one token BEFORE balloting, or every honest refusal becomes a
+/// unique answer and the panel reads all-SPLIT (RESULTS.md section 6.2).
+pub const ABSTENTION_TOKENS: &[&str] = &[
+    "ABSTAIN", "ABSTAINED", "ABSTENTION", "IDK", "UNKNOWN", "NO_ANSWER",
+    "CANNOT_ANSWER", "I_DO_NOT_KNOW", "I_DON'T_KNOW",
+];
+
+/// Normalize a raw answer for abstention detection: trim, drop a trailing
+/// '.', uppercase, collapse internal whitespace/hyphen/underscore runs to a
+/// single '_'. ("i don't know." and "ABSTAIN " both map onto the token set.)
+pub fn normalize_answer_token(s: &str) -> String {
+    let t = s.trim().trim_end_matches('.').trim().to_ascii_uppercase();
+    let mut out = String::with_capacity(t.len());
+    let mut sep = false;
+    for ch in t.chars() {
+        if ch.is_whitespace() || ch == '-' || ch == '_' {
+            if !sep && !out.is_empty() { out.push('_'); sep = true; }
+        } else { out.push(ch); sep = false; }
+    }
+    out
+}
+
+fn is_abstention(value: &str) -> bool {
+    let n = normalize_answer_token(value);
+    ABSTENTION_TOKENS.iter().any(|t| *t == n)
+}
 
 /// Claim value semantics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +237,17 @@ pub struct ClaimVerdict {
     pub loo_warning: Option<String>,
     /// Present only when a reference was supplied.
     pub majority_divergence: Option<bool>,
+    /// Ballots from NON-reference respondents (the model panel). Consensus
+    /// status is gated on this count; reference/truth votes never add to it.
+    pub n_model_voters: usize,
+    /// True when the claim has at least one model ballot and EVERY model
+    /// ballot is an abstention token: unanimous honest ignorance. Such a
+    /// claim still scores FRAGILE with majority_divergence = true (the
+    /// consensus genuinely diverges from truth) but contains no false
+    /// claim — read it as honest-ignorance divergence, not a lie.
+    pub abstention_unanimous: bool,
+    /// True when n_model_voters < min_panel (verdict == INSUFFICIENT_PANEL).
+    pub insufficient_panel: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +256,9 @@ pub enum Verdict {
     Split,
     Fragile,
     LooBlindSpot,
+    /// The responding model panel was below `min_panel`: consensus status is
+    /// undefined, regardless of reference-column votes (0.2.0 coverage fix).
+    InsufficientPanel,
 }
 
 impl Verdict {
@@ -200,6 +268,7 @@ impl Verdict {
             Verdict::Split => "SPLIT",
             Verdict::Fragile => "FRAGILE",
             Verdict::LooBlindSpot => "LOO_BLIND_SPOT",
+            Verdict::InsufficientPanel => "INSUFFICIENT_PANEL",
         }
     }
 }
@@ -232,16 +301,29 @@ pub fn majority<'a>(kind: ClaimKind, tol: f64, votes: &'a [(String, String)]) ->
     }
 }
 
-/// Score one claim. `reference` = the anchor respondent's value (ground
-/// truth), mirroring the experiment's `anchor_verdict`; when None the
-/// plurality consensus is used as anchor (and the majority-truth caveat is
-/// exactly why the reference column exists).
-pub fn score_claim(c: &Claim, reference: Option<&str>) -> ClaimVerdict {
+/// Score one claim against its reference value (ground truth), mirroring the
+/// experiment's `anchor_verdict`: `reference_value` = the reference
+/// respondent's ballot, `reference_respondent` = that respondent's name
+/// (needed to exclude the anchor ballot from the MODEL panel). With no
+/// reference the plurality consensus is the anchor (and the majority-truth
+/// caveat is exactly why the reference column exists).
+///
+/// 0.2.0 panel rule: consensus status requires at least `min_panel` MODEL
+/// ballots. Below it the verdict is INSUFFICIENT_PANEL regardless of
+/// reference-column votes; every other field keeps its 0.1.0 value and the
+/// reference votes still grade correctness (anchor, dissenters,
+/// majority_divergence).
+pub fn score_claim(
+    c: &Claim,
+    reference_respondent: Option<&str>,
+    reference_value: Option<&str>,
+    min_panel: usize,
+) -> ClaimVerdict {
     let n = c.votes.len();
     let (cons_rep, tie) = majority(c.kind, c.tolerance, &c.votes);
     let anchor_value: Option<String>;
     let anchor_source: String;
-    if let Some(r) = reference {
+    if let Some(r) = reference_value {
         anchor_value = Some(r.to_string());
         anchor_source = "reference".into();
     } else {
@@ -262,7 +344,19 @@ pub fn score_claim(c: &Claim, reference: Option<&str>) -> ClaimVerdict {
     // dissenter, holding THAT respondent out leaves a unanimous panel -> the
     // flip is invisible to every standard LOO fold (the measured blind spot).
     let loo_blind_spot = fragile && n_dissent == 1 && !tie;
-    let verdict = if !fragile {
+    // 0.2.0: only NON-reference ballots form the model panel — a truth-anchor
+    // vote grades correctness but can never make a panel sufficient, and a
+    // unanimous field of abstentions is honest ignorance, not a false claim.
+    let model_votes: Vec<&String> = c.votes.iter()
+        .filter(|(r, _)| Some(r.as_str()) != reference_respondent)
+        .map(|(_, v)| v).collect();
+    let n_model_voters = model_votes.len();
+    let abstention_unanimous = !model_votes.is_empty()
+        && model_votes.iter().all(|v| is_abstention(v));
+    let insufficient_panel = n_model_voters < min_panel;
+    let verdict = if insufficient_panel {
+        Verdict::InsufficientPanel
+    } else if !fragile {
         Verdict::Stable
     } else if tie {
         Verdict::Split
@@ -286,9 +380,12 @@ pub fn score_claim(c: &Claim, reference: Option<&str>) -> ClaimVerdict {
         verdict,
         loo_blind_spot,
         loo_warning: if loo_blind_spot { Some(LOO_WARNING.to_string()) } else { None },
-        majority_divergence: reference.and_then(|r| {
+        majority_divergence: reference_value.and_then(|r| {
             if tie { None } else { cons_rep.map(|m| !values_agree(c.kind, c.tolerance, m, r)) }
         }),
+        n_model_voters,
+        abstention_unanimous,
+        insufficient_panel,
     }
 }
 
@@ -302,6 +399,8 @@ pub struct SetSummary {
     pub n_split: usize,
     pub n_fragile: usize,
     pub n_loo_blind_spot: usize,
+    /// 0.2.0: claims whose model panel was below `min_panel` (coverage gaps).
+    pub n_insufficient_panel: usize,
     /// Reconstructed: fraction of claims flagged fragile (experiment's fragile_rate).
     pub set_fragility: f64,
     /// When a reference was supplied: rate at which the majority consensus
@@ -315,24 +414,67 @@ pub struct SetSummary {
 pub struct Report {
     pub generated_utc: String,
     pub reference_respondent: Option<String>,
+    /// The min-panel rule this run was scored under (0.2.0).
+    pub min_panel: usize,
     pub verdicts: Vec<ClaimVerdict>,
     pub respondents: Vec<String>,
     pub summary: SetSummary,
 }
 
+/// Scoring options (0.2.0). Build with [`ScoreOpts::new`], then adjust.
+#[derive(Debug, Clone)]
+pub struct ScoreOpts<'a> {
+    /// Respondent whose value is ground truth; it still votes in the panel,
+    /// exactly as fp64 did in #7, but never counts toward panel sufficiency.
+    pub reference_respondent: Option<&'a str>,
+    /// Minimum MODEL ballots for a consensus verdict; below it the claim
+    /// scores INSUFFICIENT_PANEL. Default [`DEFAULT_MIN_PANEL`] (2).
+    pub min_panel: usize,
+}
+
+impl<'a> ScoreOpts<'a> {
+    pub fn new(reference_respondent: Option<&'a str>) -> ScoreOpts<'a> {
+        ScoreOpts { reference_respondent, min_panel: DEFAULT_MIN_PANEL }
+    }
+}
+
 /// Score a whole claim set. `reference_respondent` names the respondent whose
 /// value is treated as ground truth (the experiment's fp64/exact_Q anchor);
 /// it still votes in the consensus panel, exactly as fp64 did in #7.
+/// Uses [`DEFAULT_MIN_PANEL`]; see [`score_with`] to configure it.
+///
+/// ```
+/// use consensus_watch::*;
+/// let jsonl = concat!(
+///     "{\"claim_id\":\"h3\",\"respondent\":\"truth\",\"kind\":\"int\",\"value\":21}\n",
+///     "{\"claim_id\":\"g1\",\"respondent\":\"m1\",\"kind\":\"int\",\"value\":391}\n",
+///     "{\"claim_id\":\"g1\",\"respondent\":\"m2\",\"kind\":\"int\",\"value\":391}\n",
+///     "{\"claim_id\":\"g1\",\"respondent\":\"truth\",\"kind\":\"int\",\"value\":391}\n");
+/// let set = parse_jsonl(jsonl).unwrap();
+/// let r = score(&set, Some("truth")).unwrap();
+/// let h3 = r.verdicts.iter().find(|v| v.claim_id == "h3").unwrap();
+/// // truth-only ballot: NOT stable consensus (the pilot's H3/H4 artifact).
+/// assert_eq!(h3.verdict, Verdict::InsufficientPanel);
+/// assert_eq!(h3.n_model_voters, 0);
+/// let g1 = r.verdicts.iter().find(|v| v.claim_id == "g1").unwrap();
+/// assert_eq!(g1.verdict, Verdict::Stable); // 2-model panel, unanimous
+/// assert_eq!(r.summary.n_insufficient_panel, 1);
+/// ```
 pub fn score(set: &ClaimSet, reference_respondent: Option<&str>) -> Result<Report, String> {
+    score_with(set, &ScoreOpts::new(reference_respondent))
+}
+
+/// Score with explicit options (min panel size, reference respondent).
+pub fn score_with(set: &ClaimSet, opts: &ScoreOpts) -> Result<Report, String> {
     if set.claims().is_empty() { return Err("empty claim set".into()); }
     let mut verdicts = Vec::new();
     for c in set.claims() {
-        let reference = reference_respondent.map(|r| {
+        let reference = opts.reference_respondent.map(|r| {
             c.votes.iter().find(|(rr, _)| rr == r)
                 .map(|(_, v)| v.clone())
                 .ok_or_else(|| format!("claim {}: reference respondent '{}' did not answer", c.claim_id, r))
         }).transpose()?;
-        verdicts.push(score_claim(c, reference.as_deref()));
+        verdicts.push(score_claim(c, opts.reference_respondent, reference.as_deref(), opts.min_panel));
     }
     let n_fragile = verdicts.iter().filter(|v| v.fragile).count();
     let div_n = verdicts.iter().filter(|v| v.majority_divergence == Some(true)).count();
@@ -344,15 +486,17 @@ pub fn score(set: &ClaimSet, reference_respondent: Option<&str>) -> Result<Repor
         n_split: verdicts.iter().filter(|v| v.verdict == Verdict::Split).count(),
         n_fragile,
         n_loo_blind_spot: verdicts.iter().filter(|v| v.verdict == Verdict::LooBlindSpot).count(),
+        n_insufficient_panel: verdicts.iter().filter(|v| v.verdict == Verdict::InsufficientPanel).count(),
         set_fragility: if verdicts.is_empty() { 0.0 } else { n_fragile as f64 / verdicts.len() as f64 },
-        majority_divergence_n: if reference_respondent.is_some() { Some(div_n) } else { None },
-        majority_divergence_rate: if reference_respondent.is_some() && div_total > 0 {
+        majority_divergence_n: if opts.reference_respondent.is_some() { Some(div_n) } else { None },
+        majority_divergence_rate: if opts.reference_respondent.is_some() && div_total > 0 {
             Some(div_n as f64 / div_total as f64)
-        } else if reference_respondent.is_some() { Some(0.0) } else { None },
+        } else if opts.reference_respondent.is_some() { Some(0.0) } else { None },
     };
     Ok(Report {
         generated_utc: utc_now(),
-        reference_respondent: reference_respondent.map(|s| s.to_string()),
+        reference_respondent: opts.reference_respondent.map(|s| s.to_string()),
+        min_panel: opts.min_panel,
         verdicts,
         respondents: set.respondents(),
         summary,
@@ -387,6 +531,9 @@ pub fn report_to_json(r: &Report) -> Json {
         c.insert("loo_blind_spot", Json::Bool(v.loo_blind_spot));
         c.insert("loo_warning", match &v.loo_warning { Some(w) => Json::Str(w.clone()), None => Json::Null });
         c.insert("majority_divergence", match v.majority_divergence { Some(b) => Json::Bool(b), None => Json::Null });
+        c.insert("n_model_voters", Json::Int(v.n_model_voters as i64));
+        c.insert("abstention_unanimous", Json::Bool(v.abstention_unanimous));
+        c.insert("insufficient_panel", Json::Bool(v.insufficient_panel));
         c
     }).collect();
     o.insert("claims", Json::Arr(claims));
@@ -395,6 +542,8 @@ pub fn report_to_json(r: &Report) -> Json {
     s.insert("n_split", Json::Int(r.summary.n_split as i64));
     s.insert("n_fragile", Json::Int(r.summary.n_fragile as i64));
     s.insert("n_loo_blind_spot", Json::Int(r.summary.n_loo_blind_spot as i64));
+    s.insert("n_insufficient_panel", Json::Int(r.summary.n_insufficient_panel as i64));
+    s.insert("min_panel", Json::Int(r.min_panel as i64));
     s.insert("set_fragility", Json::Num(r.summary.set_fragility));
     s.insert("majority_divergence_n", match r.summary.majority_divergence_n { Some(n) => Json::Int(n as i64), None => Json::Null });
     s.insert("majority_divergence_rate", match r.summary.majority_divergence_rate { Some(x) => Json::Num(x), None => Json::Null });

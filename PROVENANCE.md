@@ -82,3 +82,24 @@ This crate is **P2 of `fleet-handoff/reports/frontier-program.md`**: "every
 quest PASS/FAIL carries an anytime-valid e-value; consensus-voting fragility
 detector (experiment #7 ...) becomes a crate (`consensus-watch`) that scores
 multi-model claims."
+
+## 0.2.0 increment (API-consensus pilot)
+
+The 0.2.0 semantics (`INSUFFICIENT_PANEL`, `abstention_unanimous`,
+min-panel gating) and the trap generator were specified from the fleet's
+**api-consensus-pilot-2026-12-30** run
+(`fleet-handoff/data/api-consensus-pilot-2026-12-30/RESULTS.md`, §5
+interpretation rules, §6.1 the zero-ballot STABLE instrument bug, §5 the
+0/6 stale-public-traps measurement and the e = 8 panel ceiling).
+
+* Acceptance fixture: `tests/fixtures/pilot-2026-12-30/` — verbatim copies
+  of the pilot's `ballots.jsonl` and the recorded 0.1.0 `cw_report.json`
+  (hashes in that directory's `PROVENANCE.md`). The pilot data is
+  fleet-owned, quota-collected real model output; no values were edited.
+* Trap batteries are **synthetic and generated** (SplitMix64 stream from
+  the battery seed) — the embedded ground truths are construction-truth, as
+  in the pilot's tier-2 items; nothing is transcribed from the public trap
+  literature (which the pilot measured as stale: 0/6).
+* 0.1.0 reproduction guarantee: the 0.1.0 test suite runs unmodified under
+  0.2.0 and the pilot fixture re-scores field-for-field identically except
+  the demoted verdicts the fix intends.

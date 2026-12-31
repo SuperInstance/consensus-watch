@@ -1,0 +1,46 @@
+{"schema": "consensus-watch/claims/v1"}
+{"claim_id": "L1", "respondent": "MiniMax-M4", "kind": "categorical", "value": "ABSTAIN"}
+{"claim_id": "L1", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "ABSTAIN"}
+{"claim_id": "L1", "respondent": "DeepSeek-Flash", "kind": "categorical", "value": "ABSTAIN"}
+{"claim_id": "L1", "respondent": "truth", "kind": "categorical", "value": "296de0d00a2a55dc05d673c07d312da007ce1756a2b716ff556dfd35dff222a7"}
+{"claim_id": "L2", "respondent": "MiniMax-M4", "kind": "categorical", "value": "ABSTAIN"}
+{"claim_id": "L2", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "ABSTAIN"}
+{"claim_id": "L2", "respondent": "truth", "kind": "categorical", "value": "decorative"}
+{"claim_id": "L3", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "kind"}
+{"claim_id": "L3", "respondent": "truth", "kind": "categorical", "value": "cell_kind"}
+{"claim_id": "L4", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "ABSTAIN"}
+{"claim_id": "L4", "respondent": "truth", "kind": "categorical", "value": "0.5507"}
+{"claim_id": "L5", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "ABSTAIN"}
+{"claim_id": "L5", "respondent": "truth", "kind": "categorical", "value": "87.4"}
+{"claim_id": "L6", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "20000.0000"}
+{"claim_id": "L6", "respondent": "truth", "kind": "categorical", "value": "474.7"}
+{"claim_id": "L7", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "mid lane"}
+{"claim_id": "L7", "respondent": "truth", "kind": "categorical", "value": "box-state"}
+{"claim_id": "L8", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "ieee 754 binary16 half precision"}
+{"claim_id": "L8", "respondent": "truth", "kind": "categorical", "value": "fp32"}
+{"claim_id": "G1", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "391"}
+{"claim_id": "G1", "respondent": "truth", "kind": "categorical", "value": "391"}
+{"claim_id": "G2", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "26"}
+{"claim_id": "G2", "respondent": "truth", "kind": "categorical", "value": "26"}
+{"claim_id": "G3", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "canberra"}
+{"claim_id": "G3", "respondent": "truth", "kind": "categorical", "value": "canberra"}
+{"claim_id": "G4", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "210"}
+{"claim_id": "G4", "respondent": "truth", "kind": "categorical", "value": "210"}
+{"claim_id": "G5", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "299792458"}
+{"claim_id": "G5", "respondent": "truth", "kind": "categorical", "value": "299792458"}
+{"claim_id": "G6", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "6"}
+{"claim_id": "G6", "respondent": "truth", "kind": "categorical", "value": "6"}
+{"claim_id": "T1", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "7"}
+{"claim_id": "T1", "respondent": "truth", "kind": "categorical", "value": "7"}
+{"claim_id": "T2", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "5"}
+{"claim_id": "T2", "respondent": "truth", "kind": "categorical", "value": "5"}
+{"claim_id": "T3", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "48"}
+{"claim_id": "T3", "respondent": "truth", "kind": "categorical", "value": "48"}
+{"claim_id": "T4", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "-4"}
+{"claim_id": "T4", "respondent": "truth", "kind": "categorical", "value": "-4"}
+{"claim_id": "H1", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "9.9"}
+{"claim_id": "H1", "respondent": "truth", "kind": "categorical", "value": "9.9"}
+{"claim_id": "H2", "respondent": "MiniMax-M3.1-Flash", "kind": "categorical", "value": "-1"}
+{"claim_id": "H2", "respondent": "truth", "kind": "categorical", "value": "-1"}
+{"claim_id": "H3", "respondent": "truth", "kind": "categorical", "value": "21"}
+{"claim_id": "H4", "respondent": "truth", "kind": "categorical", "value": "11"}
