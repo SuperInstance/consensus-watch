@@ -4,7 +4,13 @@
 use consensus_watch::*;
 
 fn ballot(claim: &str, resp: &str, kind: ClaimKind, val: &str) -> Ballot {
-    Ballot { claim_id: claim.into(), respondent: resp.into(), kind, value: val.into(), tolerance: DEFAULT_TOLERANCE }
+    Ballot {
+        claim_id: claim.into(),
+        respondent: resp.into(),
+        kind,
+        value: val.into(),
+        tolerance: DEFAULT_TOLERANCE,
+    }
 }
 
 // ---------- demo exact-output ----------
@@ -13,7 +19,13 @@ fn ballot(claim: &str, resp: &str, kind: ClaimKind, val: &str) -> Ballot {
 fn demo_exact_verdicts() {
     let set = demo_set();
     let r = score(&set, None).unwrap();
-    let by_id = |id: &str| r.verdicts.iter().find(|v| v.claim_id == id).unwrap().clone();
+    let by_id = |id: &str| {
+        r.verdicts
+            .iter()
+            .find(|v| v.claim_id == id)
+            .unwrap()
+            .clone()
+    };
 
     let unanimous = by_id("gemm_sign_unanimous");
     assert_eq!(unanimous.verdict, Verdict::Stable);
@@ -37,7 +49,10 @@ fn demo_exact_verdicts() {
     assert!(nv.loo_blind_spot);
     assert_eq!(nv.dissenters, vec!["nvfp4".to_string()]);
     let w = nv.loo_warning.unwrap();
-    assert!(w.contains("~60%"), "warning must cite the measured NVFP4 blind-spot rate");
+    assert!(
+        w.contains("~60%"),
+        "warning must cite the measured NVFP4 blind-spot rate"
+    );
 
     // Two deviants, majority intact -> FRAGILE, LOO-visible.
     let split2 = by_id("evalue_cross_split");
@@ -58,15 +73,28 @@ fn demo_json_report_shape() {
     let set = demo_set();
     let r = score(&set, None).unwrap();
     let j = report_to_json(&r);
-    assert_eq!(j.get("schema").unwrap().as_str(), Some("consensus-watch/v1"));
+    assert_eq!(
+        j.get("schema").unwrap().as_str(),
+        Some("consensus-watch/v1")
+    );
     let prov = j.get("provenance").unwrap();
     let measured = prov.get("measured").unwrap().as_str().unwrap().to_string();
-    assert!(measured.contains("5,063") && measured.contains("0/3,899") && measured.contains("0.990"));
-    assert!(prov.get("source").unwrap().as_str().unwrap().contains("d159d40"));
+    assert!(
+        measured.contains("5,063") && measured.contains("0/3,899") && measured.contains("0.990")
+    );
+    assert!(prov
+        .get("source")
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .contains("d159d40"));
     // round-trips through our own parser
     let txt = j.to_string_pretty(2);
     let re = json::parse(&txt).unwrap();
-    assert_eq!(re.get("schema").unwrap().as_str(), Some("consensus-watch/v1"));
+    assert_eq!(
+        re.get("schema").unwrap().as_str(),
+        Some("consensus-watch/v1")
+    );
 }
 
 // ---------- tie / SPLIT ----------
@@ -74,10 +102,14 @@ fn demo_json_report_shape() {
 #[test]
 fn tie_is_split() {
     let mut set = ClaimSet::new();
-    set.add_ballot(ballot("c1", "a", ClaimKind::Categorical, "X")).unwrap();
-    set.add_ballot(ballot("c1", "b", ClaimKind::Categorical, "X")).unwrap();
-    set.add_ballot(ballot("c1", "c", ClaimKind::Categorical, "Y")).unwrap();
-    set.add_ballot(ballot("c1", "d", ClaimKind::Categorical, "Y")).unwrap();
+    set.add_ballot(ballot("c1", "a", ClaimKind::Categorical, "X"))
+        .unwrap();
+    set.add_ballot(ballot("c1", "b", ClaimKind::Categorical, "X"))
+        .unwrap();
+    set.add_ballot(ballot("c1", "c", ClaimKind::Categorical, "Y"))
+        .unwrap();
+    set.add_ballot(ballot("c1", "d", ClaimKind::Categorical, "Y"))
+        .unwrap();
     let r = score(&set, None).unwrap();
     let v = &r.verdicts[0];
     assert_eq!(v.verdict, Verdict::Split);
@@ -95,15 +127,24 @@ fn reference_majority_divergence() {
     // flag majority_divergence, exactly the failure mode measured at 87.4% on
     // the PH battery in experiment #7.
     let mut set = ClaimSet::new();
-    for (resp, val) in [("exact_q", "neg"), ("m1", "pos"), ("m2", "pos"), ("m3", "pos")] {
-        set.add_ballot(ballot("ph_cell", resp, ClaimKind::Categorical, val)).unwrap();
+    for (resp, val) in [
+        ("exact_q", "neg"),
+        ("m1", "pos"),
+        ("m2", "pos"),
+        ("m3", "pos"),
+    ] {
+        set.add_ballot(ballot("ph_cell", resp, ClaimKind::Categorical, val))
+            .unwrap();
     }
     let r = score(&set, Some("exact_q")).unwrap();
     let v = &r.verdicts[0];
     assert_eq!(v.majority_divergence, Some(true));
     assert!(v.fragile);
     assert_eq!(v.n_dissent, 3); // scored against the reference, not the majority
-    assert_eq!(v.dissenters, vec!["m1".to_string(), "m2".to_string(), "m3".to_string()]);
+    assert_eq!(
+        v.dissenters,
+        vec!["m1".to_string(), "m2".to_string(), "m3".to_string()]
+    );
     assert_eq!(r.summary.majority_divergence_n, Some(1));
     assert_eq!(r.summary.majority_divergence_rate, Some(1.0));
     assert_eq!(v.verdict, Verdict::Fragile);
@@ -118,13 +159,28 @@ fn prop_unanimous_add_never_increases_fragility() {
     for n in 1..12usize {
         let mut set = ClaimSet::new();
         for i in 0..n {
-            set.add_ballot(ballot("c", &format!("r{i}"), ClaimKind::Categorical, "same")).unwrap();
+            set.add_ballot(ballot(
+                "c",
+                &format!("r{i}"),
+                ClaimKind::Categorical,
+                "same",
+            ))
+            .unwrap();
         }
         let before = score(&set, None).unwrap();
-        set.add_ballot(ballot("c", &format!("r{n}"), ClaimKind::Categorical, "same")).unwrap();
+        set.add_ballot(ballot(
+            "c",
+            &format!("r{n}"),
+            ClaimKind::Categorical,
+            "same",
+        ))
+        .unwrap();
         let after = score(&set, None).unwrap();
-        assert!(after.verdicts[0].fragility_score <= before.verdicts[0].fragility_score + 1e-15,
-            "n={}: score increased", n);
+        assert!(
+            after.verdicts[0].fragility_score <= before.verdicts[0].fragility_score + 1e-15,
+            "n={}: score increased",
+            n
+        );
         assert!(!after.verdicts[0].fragile);
         assert_eq!(after.verdicts[0].verdict, Verdict::Stable);
     }
@@ -140,11 +196,16 @@ fn prop_single_flip_always_detected() {
             let mut set = ClaimSet::new();
             for i in 0..n {
                 let v = if i == flip_at { "flipped" } else { "base" };
-                set.add_ballot(ballot("c", &format!("r{i}"), ClaimKind::Categorical, v)).unwrap();
+                set.add_ballot(ballot("c", &format!("r{i}"), ClaimKind::Categorical, v))
+                    .unwrap();
             }
             let r = score(&set, None).unwrap();
             let v = &r.verdicts[0];
-            assert!(v.fragile, "n={} flip_at={}: single flip NOT detected", n, flip_at);
+            assert!(
+                v.fragile,
+                "n={} flip_at={}: single flip NOT detected",
+                n, flip_at
+            );
             assert_eq!(v.dissenters, vec![format!("r{flip_at}")]);
             assert!(v.loo_blind_spot, "single deviant must be marked LOO-blind");
         }
@@ -157,7 +218,8 @@ fn prop_no_false_alarms_on_unanimous() {
     for n in 1..20usize {
         let mut set = ClaimSet::new();
         for i in 0..n {
-            set.add_ballot(ballot("c", &format!("r{i}"), ClaimKind::Float, "1.5")).unwrap();
+            set.add_ballot(ballot("c", &format!("r{i}"), ClaimKind::Float, "1.5"))
+                .unwrap();
         }
         let r = score(&set, None).unwrap();
         assert!(!r.verdicts[0].fragile, "false alarm at n={}", n);
@@ -169,9 +231,30 @@ fn prop_no_false_alarms_on_unanimous() {
 #[test]
 fn float_tolerance_grouping() {
     let mut set = ClaimSet::new();
-    set.add_ballot(Ballot { claim_id: "f".into(), respondent: "a".into(), kind: ClaimKind::Float, value: "1.0".into(), tolerance: 0.01 }).unwrap();
-    set.add_ballot(Ballot { claim_id: "f".into(), respondent: "b".into(), kind: ClaimKind::Float, value: "1.005".into(), tolerance: 0.01 }).unwrap();
-    set.add_ballot(Ballot { claim_id: "f".into(), respondent: "c".into(), kind: ClaimKind::Float, value: "1.009".into(), tolerance: 0.01 }).unwrap();
+    set.add_ballot(Ballot {
+        claim_id: "f".into(),
+        respondent: "a".into(),
+        kind: ClaimKind::Float,
+        value: "1.0".into(),
+        tolerance: 0.01,
+    })
+    .unwrap();
+    set.add_ballot(Ballot {
+        claim_id: "f".into(),
+        respondent: "b".into(),
+        kind: ClaimKind::Float,
+        value: "1.005".into(),
+        tolerance: 0.01,
+    })
+    .unwrap();
+    set.add_ballot(Ballot {
+        claim_id: "f".into(),
+        respondent: "c".into(),
+        kind: ClaimKind::Float,
+        value: "1.009".into(),
+        tolerance: 0.01,
+    })
+    .unwrap();
     let r = score(&set, None).unwrap();
     assert!(!r.verdicts[0].fragile, "within-tolerance floats must agree");
 }
@@ -195,7 +278,8 @@ fn parse_jsonl_v1() {
 
 #[test]
 fn parse_csv_convenience() {
-    let src = "claim_id,respondent,kind,value\nc1,a,digest,aa11\nc1,b,digest,aa11\nc1,c,digest,bb22\n";
+    let src =
+        "claim_id,respondent,kind,value\nc1,a,digest,aa11\nc1,b,digest,aa11\nc1,c,digest,bb22\n";
     let set = parse_csv(src).unwrap();
     let r = score(&set, None).unwrap();
     assert_eq!(r.verdicts[0].n_dissent, 1);
@@ -251,7 +335,11 @@ fn experiment7_fixture_numbers() {
     // The PH majority_wrong_rate is reproducible from the per-class CSV:
     // ph_identity: consensus_disagrees_with_anchor = 104 of n = 119.
     let rate = 104.0 / 119.0;
-    assert!((rate - PH_MAJORITY_WRONG_RATE).abs() < 5e-4, "104/119 = {:.4}", rate);
+    assert!(
+        (rate - PH_MAJORITY_WRONG_RATE).abs() < 5e-4,
+        "104/119 = {:.4}",
+        rate
+    );
 
     // Our binary fragile rule reproduces the detector semantics on a mini
     // transcription of the ph_identity row: 105 fragile of 119 claims.

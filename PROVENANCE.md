@@ -103,3 +103,48 @@ interpretation rules, §6.1 the zero-ballot STABLE instrument bug, §5 the
 * 0.1.0 reproduction guarantee: the 0.1.0 test suite runs unmodified under
   0.2.0 and the pilot fixture re-scores field-for-field identically except
   the demoted verdicts the fix intends.
+
+## 0.3.0 increment (panel-consensus auditor v2)
+
+Specified from the rerun's two filed own goals
+(`fleet-handoff/data/api-consensus-pilot-2026-12-30/RESULTS-RERUN.md`):
+
+* **§6.5 lexical leak** -> `scrub` module. The own-goal receipt is the KAT
+  `own_goal_v1_l3_prompt_rejected_naming_cell_and_kind`: the VERBATIM v1 L3
+  question (transcribed in the test from the fleet battery, values
+  unedited) rendered through the pilot template and refused with exit 3,
+  naming `cell` (x3: `fleet-cell`, `quilt-cell`, `cell taxonomy`) and
+  `kind`. The scan also catches a leak the rerun itself missed — v1 L7
+  (`box-state` -> `state` appears in `state.tape.jsonl`). Stopword list,
+  MIN_WORD_LEN/MIN_PHRASE_WORDS thresholds and the comma-insensitive
+  numeric rule are this crate's design choices (documented reconstruction,
+  pinned by KATs), not the pilot's regexes.
+* **§5a stale-public-traps (0/24 at full power)** -> traps v2: three
+  families with harness-computed construction truth and derivation
+  receipts. All v2 content is SYNTHETIC (SplitMix64 from the seed); the
+  syllogism forms (barbara / undistributed middle / affirming consequent)
+  are textbook logic, not memorized fleet facts — validity is computed
+  from the form by the generator. Family shapes are calibrated against
+  MEASURED pilot behavior: the confab magnet targets the documented
+  M3.1-Flash confab rate (50% first draw -> 25% fresh, 2/4 test-retest;
+  instability treated as data), and absence traps reproduce the
+  DeepSeek-Flash 8/8-abstain-clean shape.
+* **e-machinery**: untouched. `panel::panel_e` ports the rerun-confirmed
+  formula `e = 2^(2k-n)` verbatim (§3/§5b: max 3-model panel e = 8 =
+  2^(2*3-3); relay-1000 unreachable by consensus alone; demote-only).
+  Scoring goes through the unchanged 0.2 `score_with`.
+* **Allowlist receipts are load-bearing**: rerun battery cells T2 (answer
+  `5` = an input count) and H1 (answer `9.9` = a listed option) are
+  refused by the raw scan BY DESIGN — option/input numbers are unavoidable
+  context and must ship with explicit `--allow TOKEN=REASON` receipts.
+  The scrubber never silently passes what it flags.
+* **0.3.0 acceptance battery** (README "v2 acceptance battery"):
+  n=8-per-cell acceptance runs against `mcode exec` seats — labeled
+  ACCEPTANCE-TESTING everywhere, point estimates only, no preregistration,
+  no scientific claims. Per-seat raw responses + state logs live in the
+  fleet data dir (this crate carries only the fixtures/KATs).
+* v020.rs gained a `#![allow(clippy::single_element_loop,
+  clippy::bool_assert_comparison)]` line ONLY (new clippy lints did not
+  exist at the 0.2.0 gate); zero assertions changed. `cargo fmt` under
+  rustfmt 1.11 mechanically reformatted 0.2 sources crate-wide for the
+  fmt-clean gate.

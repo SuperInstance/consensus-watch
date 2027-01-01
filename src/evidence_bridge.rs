@@ -41,10 +41,26 @@ pub fn set_measurement(r: &Report) -> String {
     let mut m = Json::obj();
     m.insert("kind", Json::Str(MEASUREMENT_KIND.into()));
     m.insert("subject", Json::Str("claim_set".into()));
-    m.insert("value", Json::Str(if r.summary.n_fragile > 0 { "FRAGILE" } else { "STABLE" }.into()));
-    m.insert("note", Json::Str(format!(
-        "n_claims={} n_fragile={} set_fragility={:.4} n_loo_blind_spot={}",
-        r.summary.n_claims, r.summary.n_fragile, r.summary.set_fragility, r.summary.n_loo_blind_spot
-    )));
+    m.insert(
+        "value",
+        Json::Str(
+            if r.summary.n_fragile > 0 {
+                "FRAGILE"
+            } else {
+                "STABLE"
+            }
+            .into(),
+        ),
+    );
+    m.insert(
+        "note",
+        Json::Str(format!(
+            "n_claims={} n_fragile={} set_fragility={:.4} n_loo_blind_spot={}",
+            r.summary.n_claims,
+            r.summary.n_fragile,
+            r.summary.set_fragility,
+            r.summary.n_loo_blind_spot
+        )),
+    );
     m.to_string_pretty(0).replace('\n', "")
 }
