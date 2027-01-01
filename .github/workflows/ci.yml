@@ -1,0 +1,76 @@
+# CI for consensus-watch — the gates the crate promises, enforced by the repo.
+#
+# Before this file the repo had NO Actions at all:
+#   gh api repos/SuperInstance/consensus-watch/contents/.github/workflows -> 404 Not Found
+# so every push to consensus-watch ran ZERO checks. consensus-watch is the
+# cross-respondent consensus fragility detector: majority consensus is NOT
+# truth. The port of experiment #7 (5,063 claims, 100% flip detection, 0/3,899
+# false alarms, AUC 0.990), the GT-token scrubber, the private traps and the
+# panel-run harness were protected by nothing but memory — and the crate's
+# whole point is that a confident-sounding answer can be wrong, so a silent
+# regression in the detector is the one failure this repo cannot afford.
+#
+# House shape (inherited from erised-exocortex/.github/workflows/ci.yml; do not
+# invent a new one):
+#   qroom-build/.github/workflows/ci.yml -> lint / test / msrv, permissions: contents: read
+#   garden-rust/.github/workflows/rust.yml -> the runner's own rustup
+#
+# Rules this file obeys:
+#   * NO third-party actions. rust-lang/simple-setup-rust does not exist — it is
+#     a phantom — and the runners ship rustup, so a crate that DOES declare a
+#     floor installs it with `rustup toolchain install <msrv>`. This crate
+#     declares none, so no toolchain is installed here at all. The only action
+#     referenced here is actions/checkout@v7; it is a first-party action whose
+#     major tag was verified to resolve AND to have a published release
+#     (gh api repos/actions/<action>/git/ref/tags/<major> and
+#     gh api repos/actions/<action>/releases/latest): checkout v7 -> v7.0.1
+#     (2026-07-20). The v4 pins the older sibling repos still carry are
+#     deprecated (Node 20); the runners now force them onto Node 24.
+#   * NO MSRV JOB — and that is a decision, not an oversight. The crate ships
+#     NO `rust-version` in its Cargo.toml. The house rule is: read the floor
+#     from the crate's own manifest, and if the crate declares none, do NOT
+#     invent one — skip the MSRV job and say so. So this file has two jobs,
+#     lint and test, and this comment is the saying-so.
+#     The earlier revision of this PR did the opposite: it added
+#     `rust-version = "1.75"` to Cargo.toml to justify a 1.75.0 MSRV job.
+#     That is a semantic change to the crate smuggled inside a CI PR, and it
+#     makes the crate assert a floor its owner never declared. It was reverted.
+#     For the record, and to make the omission deliberate: the crate's FULL
+#     suite was run on rustc 1.75.0 and passed 43/43, so 1.75.0 IS a floor
+#     this crate meets. Declaring it is the crate owner's call and belongs in
+#     its own commit; this CI PR does not make it.
+#   * The committed Cargo.lock is the crate's own, unchanged (lock format v4).
+#     Cargo 1.78+ reads v4, so `cargo test --locked` on the runner's stable is
+#     unaffected. The v3 rewrite the earlier revision carried existed only to
+#     feed the 1.75.0 job, and went with it.
+#   * -D warnings is never weakened. If the runner's clippy is stricter than a
+#     local toolchain, the CODE gets fixed, not the gate.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: fmt + clippy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+      - name: cargo clippy -D warnings
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+  test:
+    name: tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: cargo test
+        run: cargo test --locked
