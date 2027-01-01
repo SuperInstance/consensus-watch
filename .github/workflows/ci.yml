@@ -17,26 +17,32 @@
 #
 # Rules this file obeys:
 #   * NO third-party actions. rust-lang/simple-setup-rust does not exist — it is
-#     a phantom — and the runners ship rustup, so the MSRV toolchain is
-#     installed with `rustup toolchain install 1.75.0`. The only actions
-#     referenced here are actions/checkout@v7 and actions/cache@v6; each is a
-#     first-party action whose major tag was verified to resolve and to have a
-#     published release (gh api repos/actions/<action>/git/ref/tags/<major> and
+#     a phantom — and the runners ship rustup, so a crate that DOES declare a
+#     floor installs it with `rustup toolchain install <msrv>`. This crate
+#     declares none, so no toolchain is installed here at all. The only action
+#     referenced here is actions/checkout@v7; it is a first-party action whose
+#     major tag was verified to resolve AND to have a published release
+#     (gh api repos/actions/<action>/git/ref/tags/<major> and
 #     gh api repos/actions/<action>/releases/latest): checkout v7 -> v7.0.1
-#     (2026-07-20), cache v6 -> v6.1.0 (2026-06-26). The v4 pins the older
-#     sibling repos still carry are deprecated (Node 20); the runners now force
-#     them onto Node 24.
-#   * MSRV 1.75.0 — DECLARED BY THIS PR, not read from the crate. The crate
-#     shipped no `rust-version` at all. Before claiming a floor, the crate was
-#     built and its FULL suite was run on rustc 1.75.0 (the sibling fleet
-#     crates declare 1.74/1.75), and it passed: 43/43. The declaration is
-#     therefore verified, not invented.
-#   * The committed Cargo.lock was regenerated as lock format v3 (the only
-#     change is the `version = 4` -> `version = 3` line; the package list is
-#     byte-identical). Cargo 1.75 cannot READ a v4 lockfile — v4 needs cargo
-#     1.78+ — so with the v4 lock the MSRV job would have died on
-#     `cargo +1.75.0 test --locked` before running a test. Cargo reads v3
-#     lockfiles fine, so stable is unaffected.
+#     (2026-07-20). The v4 pins the older sibling repos still carry are
+#     deprecated (Node 20); the runners now force them onto Node 24.
+#   * NO MSRV JOB — and that is a decision, not an oversight. The crate ships
+#     NO `rust-version` in its Cargo.toml. The house rule is: read the floor
+#     from the crate's own manifest, and if the crate declares none, do NOT
+#     invent one — skip the MSRV job and say so. So this file has two jobs,
+#     lint and test, and this comment is the saying-so.
+#     The earlier revision of this PR did the opposite: it added
+#     `rust-version = "1.75"` to Cargo.toml to justify a 1.75.0 MSRV job.
+#     That is a semantic change to the crate smuggled inside a CI PR, and it
+#     makes the crate assert a floor its owner never declared. It was reverted.
+#     For the record, and to make the omission deliberate: the crate's FULL
+#     suite was run on rustc 1.75.0 and passed 43/43, so 1.75.0 IS a floor
+#     this crate meets. Declaring it is the crate owner's call and belongs in
+#     its own commit; this CI PR does not make it.
+#   * The committed Cargo.lock is the crate's own, unchanged (lock format v4).
+#     Cargo 1.78+ reads v4, so `cargo test --locked` on the runner's stable is
+#     unaffected. The v3 rewrite the earlier revision carried existed only to
+#     feed the 1.75.0 job, and went with it.
 #   * -D warnings is never weakened. If the runner's clippy is stricter than a
 #     local toolchain, the CODE gets fixed, not the gate.
 name: ci
@@ -68,21 +74,3 @@ jobs:
       - uses: actions/checkout@v7
       - name: cargo test
         run: cargo test --locked
-
-  msrv:
-    name: MSRV 1.75.0
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - name: cache cargo downloads (a no-op today — this crate has zero
-            external dependencies, so --locked never touches a registry)
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: msrv-1.75.0-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-      - name: install the declared MSRV toolchain (runner rustup; no third-party actions)
-        run: rustup toolchain install 1.75.0 --profile minimal
-      - name: cargo +1.75.0 test
-        run: cargo +1.75.0 test --locked

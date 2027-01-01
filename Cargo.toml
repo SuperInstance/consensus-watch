@@ -2,7 +2,6 @@
 name = "consensus-watch"
 version = "0.3.0"
 edition = "2021"
-rust-version = "1.75"
 authors = ["SuperInstance fleet"]
 description = "Cross-respondent consensus fragility detector: majority consensus is NOT truth. Ports experiment #7 (5,063 claims, 100% flip detection, 0/3,899 false alarms, AUC 0.990) into a zero-dependency library + CLI for scoring multi-model claims."
 license = "MIT"
